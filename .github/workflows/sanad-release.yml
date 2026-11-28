@@ -27,6 +27,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Run standalone Sanad release gate
+        run: node sanad/check-release.cjs
       - name: Regression-test HTML inline network and form isolation
         run: node scripts/sanad-offline-boundary.test.mjs
       - name: Validate static assets and reject external dependencies
