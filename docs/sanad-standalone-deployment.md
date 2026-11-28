@@ -34,3 +34,7 @@ The HTTP smoke test serves those files through a temporary **loopback-only** web
 - Never embed service-role tokens, database secrets, payment credentials or identifying documents in static hosting.
 - Do not enable payments or change Supabase permissions as part of this preview release.
 - Keep Maison She Bride deployments untouched. Roll back by redeploying the last verified four-file release through the independent host.
+
+## Standalone release gate
+
+The Sanad release workflow now runs `node sanad/check-release.cjs` before packaging. It checks the four source assets for page metadata, duplicate IDs, local resource references, JavaScript syntax and selected offline-boundary conditions. This is a supplementary static check, not a security audit or evidence of production deployment. Verify the workflow result in GitHub Actions.
