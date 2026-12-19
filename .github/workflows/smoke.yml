@@ -26,6 +26,8 @@ jobs:
         run: node tests/smoke.cjs
       - name: Test storefront wishlist, sorting and localization
         run: node tests/storefront.cjs
+      - name: Test bilingual rental preview handoff
+        run: node tests/rental-handoff.cjs
       - name: Verify Arabic and English accent-insensitive product search
         run: node tests/storefront-search.cjs
       - name: Test bilingual product photo gallery controls
