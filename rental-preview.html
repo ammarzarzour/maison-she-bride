@@ -7,7 +7,14 @@
 <form id="form" novalidate><label for="dress" id="dressLabel">الفستان التجريبي</label><select id="dress"><option value="a" id="dressA">فستان زفاف A</option><option value="b" id="dressB">فستان زفاف B</option></select>
 <label for="start" id="startLabel">تاريخ الاستلام</label><input type="date" id="start" required>
 <label for="end" id="endLabel">تاريخ الإرجاع</label><input type="date" id="end" required>
-<p id="rule">يُحسب يوم الاستلام والإرجاع ضمن فترة التأجير.</p><p id="sample"></p><button type="submit" id="check">فحص التوفر التجريبي</button></form><p id="result" role="status" aria-live="polite"></p></section></main>
+<p id="rule">يُحسب يوم الاستلام والإرجاع ضمن فترة التأجير.</p><p id="sample"></p><button type="submit" id="check">فحص التوفر التجريبي</button></form><p id="result" role="status" aria-live="polite"></p>
+<div id="alternative" hidden><p id="alternativeText" role="status"></p><button id="useAlternative" type="button" disabled>اختيار الفترة البديلة</button></div>
+<div id="handoff" hidden>
+<label for="handoffText" id="handoffLabel">رد تجريبي قابل للنسخ</label>
+<textarea id="handoffText" rows="5" readonly dir="auto" style="width:100%;font:inherit"></textarea>
+<button id="copyHandoff" type="button">نسخ الرد التجريبي</button>
+<p id="handoffMessage" role="status"></p>
+</div></section></main>
 <script>
 function rentalAvailability(start,end,bookings){
   function validDate(s){
@@ -18,6 +25,16 @@ function rentalAvailability(start,end,bookings){
   if(!validDate(start)||!validDate(end)||start>end)return "invalid";
   if(!Array.isArray(bookings)||bookings.some(b=>!b||!validDate(b.start)||!validDate(b.end)||b.start>b.end))return "invalid";
   return bookings.some(b=>start<=b.end&&end>=b.start)?"unavailable":"available";
+}
+// Shift a fictional conflicting period, preserving its inclusive length.
+function nextSamplePeriod(start,end,bookings){
+  if(rentalAvailability(start,end,bookings)!=="unavailable")return null;
+  const date=(s,offset)=>{const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)};
+  for(let offset=1;offset<=90;offset++){
+    const candidate={start:date(start,offset),end:date(end,offset)};
+    if(rentalAvailability(candidate.start,candidate.end,bookings)==="available")return candidate;
+  }
+  return null;
 }
 const $=id=>document.getElementById(id);
 const copy={
@@ -34,10 +51,59 @@ let setting="auto";
 try{setting=localStorage.getItem("msb_lang")||"auto";}catch{}
 let lang=rentalLanguage(setting,navigator.language);
 let status="";
-function render(){const c=copy[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";for(const id of ["back","heading","notice","dressLabel","dressA","dressB","startLabel","endLabel","rule","check"])$(id).textContent=c[id];$("language").textContent=lang==="ar"?"English":"العربية";$("language").setAttribute("aria-label",$("language").textContent);const b=bookings[$("dress").value][0];$("sample").textContent=c.sample+b.start+" — "+b.end;$("result").textContent=status?c[status]:"";}
+let handoffVersion=0;
+const handoffCopy={
+ ar:{label:"رد تجريبي قابل للنسخ",copy:"نسخ الرد التجريبي",copied:"تم النسخ؛ لم تُرسل أي رسالة.",manual:"تحدّد النص للنسخ اليدوي؛ لم تُرسل أي رسالة.",sample:"معاينة وهمية فقط — ليس تأكيد حجز.",dates:"الاستلام: ",returnDate:"الإرجاع: ",review:"التوفر الفعلي والتفاصيل يحتاجان تأكيد المتجر قبل الحجز.",wait:"يمكن مراجعة فترة بديلة قبل تأكيد أي حجز."},
+ en:{label:"Copyable sample reply",copy:"Copy sample reply",copied:"Copied; no message was sent.",manual:"Text selected for manual copy; no message was sent.",sample:"Fictional preview only — not a booking confirmation.",dates:"Pickup: ",returnDate:"Return: ",review:"The store must confirm actual availability and details before booking.",wait:"A different date range can be reviewed before any booking is confirmed."}
+};
+let alternative=null;
+function renderAlternative(){
+  alternative=status==="unavailable"?nextSamplePeriod($("start").value,$("end").value,bookings[$("dress").value]):null;
+  $("alternative").hidden=!alternative;
+  $("useAlternative").disabled=!alternative;
+  $("useAlternative").textContent=lang==="ar"?"اختيار الفترة البديلة":"Use alternative dates";
+  $("alternativeText").textContent=alternative?(lang==="ar"?"فترة بديلة حسب البيانات الوهمية فقط: ":"Alternative in sample data only: ")+alternative.start+" — "+alternative.end:"";
+}
+function renderHandoff(){
+  handoffVersion++;
+  $("handoffMessage").textContent="";
+  const eligible=status==="available"||status==="unavailable";
+  const c=handoffCopy[lang];
+  $("handoff").hidden=!eligible;
+  $("copyHandoff").disabled=!eligible;
+  $("handoffLabel").textContent=c.label;
+  $("copyHandoff").textContent=c.copy;
+  const dressKey=$("dress").value==="a"?"dressA":"dressB";
+  $("handoffText").value=eligible
+    ?[c.sample,copy[lang][dressKey],c.dates+$("start").value+" | "+c.returnDate+$("end").value,copy[lang][status],status==="available"?c.review:c.wait].join("\n")
+    :"";
+}
+function render(){const c=copy[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";for(const id of ["back","heading","notice","dressLabel","dressA","dressB","startLabel","endLabel","rule","check"])$(id).textContent=c[id];$("language").textContent=lang==="ar"?"English":"العربية";$("language").setAttribute("aria-label",$("language").textContent);const b=bookings[$("dress").value][0];$("sample").textContent=c.sample+b.start+" — "+b.end;$("result").textContent=status?c[status]:"";renderHandoff();renderAlternative();}
 $("start").min=day(0);$("end").min=day(0);
 $("language").addEventListener("click",()=>{lang=lang==="ar"?"en":"ar";try{localStorage.setItem("msb_lang",lang);}catch{}render();});
 for(const id of ["dress","start","end"])$(id).addEventListener("input",()=>{status="";render();});
 $("form").addEventListener("submit",event=>{event.preventDefault();const s=$("start").value,e=$("end").value;status=rentalAvailability(s,e,bookings[$("dress").value]);if(status!=="invalid"&&s<day(0))status="past";render();});
+$("useAlternative").addEventListener("click",()=>{
+  if(!alternative||$("alternative").hidden)return;
+  $("start").value=alternative.start;
+  $("end").value=alternative.end;
+  status=rentalAvailability($("start").value,$("end").value,bookings[$("dress").value]);
+  render();
+  $("check").focus();
+});
+$("copyHandoff").addEventListener("click",async()=>{
+  const field=$("handoffText");
+  if($("handoff").hidden||!field.value)return;
+  const version=handoffVersion;
+  try{
+    await navigator.clipboard.writeText(field.value);
+    if(version===handoffVersion)$("handoffMessage").textContent=handoffCopy[lang].copied;
+  }catch{
+    if(version!==handoffVersion)return;
+    field.focus();
+    field.select();
+    $("handoffMessage").textContent=handoffCopy[lang].manual;
+  }
+});
 render();
 </script></body></html>
