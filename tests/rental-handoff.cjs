@@ -26,10 +26,15 @@ async function run(html) {
  ok(JSON.stringify(a.storage)==='[["msb_lang","en"]]',"Only language persisted");
  dates("2026-12-25","2026-12-26");ok(el("handoff").hidden&&el("handoffText").value==="","Date edit clears old result");
  fire("form","submit");ok(el("handoffText").value.includes("Unavailable:"),"Inclusive overlap");
+ ok(!el("alternative").hidden&&el("alternativeText").textContent.includes("2026-12-30 — 2026-12-31"),"Next sample window keeps duration and excludes inclusive end");
+ fire("language","click");ok(el("alternativeText").textContent.includes("فترة بديلة"),"Arabic alternative");
+ fire("language","click");fire("useAlternative","click");
+ ok(el("start").value==="2026-12-30"&&el("end").value==="2026-12-31"&&el("alternative").hidden&&el("handoffText").value.includes("Available in")&&el("check").focused,"Apply alternative and recompute result");
+ dates("2026-12-25","2026-12-26");fire("form","submit");
  el("dress").value="b";fire("dress","input");ok(el("handoff").hidden,"Dress edit clears");
  fire("form","submit");ok(el("handoffText").value.includes("Wedding dress B")&&el("handoffText").value.includes("Available in"),"Other dress is free");
  for(const [s,e] of [["2026-12-18","2026-12-19"],["2026-12-22","2026-12-21"],["",""],["2027-02-29","2027-03-01"]]){
-  dates(s,e);fire("form","submit");ok(el("handoff").hidden&&el("copyHandoff").disabled,"Invalid or past input stays hidden");
+  dates(s,e);fire("form","submit");ok(el("handoff").hidden&&el("copyHandoff").disabled&&el("alternative").hidden&&el("useAlternative").disabled,"Invalid or past input stays hidden");
  }
  const b=setup();b.dates("2026-12-20","2026-12-20");b.fire("form","submit");await b.fire("copyHandoff","click");
  ok(b.el("handoffText").selected&&b.el("handoffText").focused&&b.el("handoffMessage").textContent.includes("اليدوي"),"Manual clipboard fallback");
