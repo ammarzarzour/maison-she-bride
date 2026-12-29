@@ -32,6 +32,7 @@
       maximum: 'وصلت إلى حد 25 طلباً تجريبياً. احذف طلباً لإضافة آخر.',
       storage: 'تعذّر حفظ البيانات على الجهاز؛ ستبقى التجربة ضمن الصفحة المفتوحة فقط.',
       conflict: 'تغيّر الطلب التجريبي أو حُذف في نافذة أخرى؛ تم تحديث القائمة. راجع الحالة قبل المحاولة مجدداً.',
+      invalidRegister: 'سجل الطلبات التجريبي غير صالح؛ لم يُستبدل أو يُحفظ أي طلب جديد.',
       id: 'رمز تجريبي'
     },
     en: {
@@ -54,6 +55,7 @@
       maximum: 'Demo limit is 25 requests. Delete one to add another.',
       storage: 'Browser storage unavailable: the demo will last only while this page is open.',
       conflict: 'This demo request changed or was deleted in another tab. The list was refreshed; review it before retrying.',
+      invalidRegister: 'The demo register is invalid; no existing data was replaced and no new request was saved.',
       id: 'Demo reference'
     }
   };
@@ -84,7 +86,7 @@
     return { rows, count: parsed.length };
   }
   function load() {
-    try { return decode(localStorage.getItem(STORAGE_KEY) || '[]')?.rows || []; }
+    try { return decode(localStorage.getItem(STORAGE_KEY) ?? '[]')?.rows || []; }
     catch { return []; }
   }
   let requests = load();
@@ -101,7 +103,7 @@
       return sameRequest(current, expected) ? {rows: requests, current} : null;
     }
     try {
-      const snapshot = decode(localStorage.getItem(STORAGE_KEY) || '[]');
+      const snapshot = decode(localStorage.getItem(STORAGE_KEY) ?? '[]');
       if (!snapshot || snapshot.count !== snapshot.rows.length) return null;
       const current = snapshot.rows.find(r => r.id === expected.id);
       return sameRequest(current, expected) ? {rows: snapshot.rows, current} : null;
@@ -110,7 +112,7 @@
   function updateDemo(expected, action) {
     const latest = latestForAction(expected);
     if (!latest) {
-      requests = load();
+      if (!memoryOnly) requests = load();
       renderDemo();
       showMessage('conflict');
       return;
@@ -139,7 +141,32 @@
     }
     return null;
   }
+  // Creation must read the latest validated register before checking capacity
+  // or generating a reference. Storage events may arrive after the submit.
+  function refreshForCreation() {
+    if (memoryOnly) return true;
+    let raw;
+    try { raw = localStorage.getItem(STORAGE_KEY); }
+    catch { memoryOnly = true; return true; }
+    try {
+      const latest = decode(raw ?? '[]');
+      if (!latest || latest.count !== latest.rows.length) throw new Error('Invalid register');
+      requests = latest.rows;
+      return true;
+    } catch {
+      requests = load();
+      renderDemo();
+      showMessage('invalidRegister');
+      return false;
+    }
+  }
   function persist() {
+    // Once storage is unavailable, keep this page's simulation isolated until
+    // reload. A later successful write could otherwise overwrite newer data.
+    if (memoryOnly) {
+      showMessage('storage');
+      return false;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(requests));
       memoryOnly = false;
@@ -201,9 +228,10 @@
   }
   $('demoForm').addEventListener('submit', event => {
     event.preventDefault();
-    if (requests.length >= MAX) {showMessage('maximum');return;}
     const service = Number($('demoService').value);
     if (!Number.isInteger(service) || service < 0 || service >= services.length) return;
+    if (!refreshForCreation()) return;
+    if (requests.length >= MAX) {renderDemo(); showMessage('maximum');return;}
     const id = nextDemoId();
     if (!id) {showMessage('maximum');return;}
     requests.unshift({id, service, state:'draft'});
@@ -230,7 +258,7 @@
     $('demoMessage').textContent = '';
   });
   if(typeof window.addEventListener==='function')window.addEventListener('storage',event=>{
-    if(event.storageArea!==localStorage||!(event.key===STORAGE_KEY||event.key===null))return;
+    if(memoryOnly||event.storageArea!==localStorage||!(event.key===STORAGE_KEY||event.key===null))return;
     requests=load();
     renderDemo();
     $('demoMessage').textContent='';
