@@ -43,7 +43,7 @@ const document = {
   createElement:tag=>new Element(tag),
 };
 const localStorage = {
-  getItem(key){return state.get(key)||null;},
+  getItem(key){return state.get(key)??null;},
   setItem(key,value){state.set(key,String(value));}
 };
 const window = {confirm:()=>true,handlers:{},addEventListener(type,fn){this.handlers[type]=fn;}};
@@ -150,7 +150,18 @@ vm.runInNewContext(script,{
   Date:{now:()=>1700000000000},Math:{random:()=>0.5}
 });
 const c=collisionGet;
-assert.equal(c('demoList').children.length,2,'duplicate saved references must be ignored');
+assert.equal(c('demoList').children.length,2,'duplicate saved references must be ignored when reading');
+const duplicateRaw = collisionState.get('sanad_preview_requests_v1');
+c('demoService').value='0';
+c('demoForm').listeners.submit({preventDefault(){}});
+assert.equal(collisionState.get('sanad_preview_requests_v1'),duplicateRaw,'creation must not silently repair a duplicate register');
+assert.match(c('demoMessage').textContent,/register is invalid/);
+// Supply a valid fixture to exercise fixed-clock ID generation without
+// replacing the corrupt data through the public create action.
+collisionState.set('sanad_preview_requests_v1',JSON.stringify([
+  {id:'DEMO-AAAAAA',service:0,state:'draft'},
+  {id:'DEMO-BBBBBB',service:2,state:'review'}
+]));
 for(let i=0;i<3;i++){
   c('demoService').value='0';
   c('demoForm').listeners.submit({preventDefault(){}});
@@ -258,3 +269,25 @@ corruptAction.click();
 assert.equal(state.get(raceKey),'{invalid','malformed stored data remains untouched');
 assert.match($('demoMessage').textContent,/another tab/);
 
+
+// Creation may happen before the storage event reaches this window.
+state.set(raceKey,JSON.stringify([raceDraft]));
+window.handlers.storage({key:raceKey,storageArea:localStorage});
+state.set(raceKey,JSON.stringify([raceReview,other]));
+submit(3);
+assert.equal(rows().length,3,'new request must preserve another tab’s latest records');
+assert.deepEqual(rows().slice(1),[raceReview,other]);
+assert.equal(rows()[0].service,3);
+const latestFull=Array.from({length:25},(_,i)=>({id:'DEMO-FULL'+String(i).padStart(2,'0'),service:0,state:'draft'}));
+const fullRaw=JSON.stringify(latestFull);
+state.set(raceKey,fullRaw);
+submit(0);
+assert.equal(state.get(raceKey),fullRaw,'capacity must be checked on the latest register');
+assert.match($('demoMessage').textContent,/limit is 25/);
+for(const corrupt of ['{invalid','',JSON.stringify([raceDraft,raceDraft])]){
+ state.set(raceKey,corrupt);
+ submit(0);
+ assert.equal(state.get(raceKey),corrupt,'invalid register must not be replaced during creation');
+ assert.match($('demoMessage').textContent,/register is invalid/);
+}
+assert.equal(fs.readFileSync('sanad/sanad-demo.js','utf8'),fs.readFileSync('sanad-demo.js','utf8'),'both URL variants must contain the same fixed controller');
